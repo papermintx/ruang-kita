@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "174336737463",
+    "project_id": "ruang-kita-2ae32",
+    "storage_bucket": "ruang-kita-2ae32.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:174336737463:android:13970d5a28e6ff31e94d32",
+        "android_client_info": {
+          "package_name": "com.papermintx.ruangkita"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAzpF57iMYoKFajADG86ovHV8VNG-Z0KNs"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
