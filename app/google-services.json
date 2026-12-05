@@ -1,6 +1,7 @@
 {
   "project_info": {
     "project_number": "174336737463",
+    "firebase_url": "https://ruang-kita-2ae32-default-rtdb.asia-southeast1.firebasedatabase.app",
     "project_id": "ruang-kita-2ae32",
     "storage_bucket": "ruang-kita-2ae32.firebasestorage.app"
   },
@@ -12,7 +13,20 @@
           "package_name": "com.papermintx.ruangkita"
         }
       },
-      "oauth_client": [],
+      "oauth_client": [
+        {
+          "client_id": "174336737463-0prb482ii9sq73gf9qpu9rhs61se41hj.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.papermintx.ruangkita",
+            "certificate_hash": "8901b11d97682b736220b4948f25aceed6dc31ff"
+          }
+        },
+        {
+          "client_id": "174336737463-8q5cve0g6t9juako2ne7h3p17sk52mvb.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
         {
           "current_key": "AIzaSyAzpF57iMYoKFajADG86ovHV8VNG-Z0KNs"
@@ -20,7 +34,12 @@
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "174336737463-8q5cve0g6t9juako2ne7h3p17sk52mvb.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
         }
       }
     }

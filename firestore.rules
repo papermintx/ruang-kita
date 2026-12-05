@@ -1,0 +1,881 @@
+rules_version = '2';
+
+// ============================================================================
+// Assumed Data Model — Ruang Kita
+// ============================================================================
+//
+// Collection: users/{userId}
+//   Document ID: Firebase Auth UID
+//   Fields:
+//     - uid: string (required, immutable, == userId == request.auth.uid)
+//     - display_name: string (required, 0..100 chars)
+//     - email: string (required, empty or valid email, max 254 chars)
+//     - photo_url: string (required, empty or http(s) URL, max 2048 chars)
+//     - custom_status: string (required, 0..100 chars)
+//
+// Collection: user_directory/{emailKey}
+//   Document ID: Lowercase trimmed email (`email.trim().lowercase()`)
+//   Fields:
+//     - uid: string (required, immutable, 1..128 chars, == request.auth.uid)
+//     - display_name: string (required, 0..100 chars)
+//     - email: string (required, immutable, valid email == emailKey, max 254 chars)
+//     - photo_url: string (required, empty or http(s) URL, max 2048 chars)
+//     - custom_status: string (required, 0..100 chars)
+//     - updated_at: int (required, > 0)
+//
+// Collection: private_chats/{chatId}
+//   Document ID: Deterministic sorted pair `${uidA}_${uidB}`
+//   Fields:
+//     - chat_id: string (required, immutable, == chatId, 1..128 chars)
+//     - participants: list<string> (required, immutable, 2 distinct UIDs of 1..128 chars)
+//     - participant_profiles: map<string, PrivateChatParticipant> (required, 0..2 entries keyed by participant UID)
+//       Each PrivateChatParticipant map value contains:
+//         - uid: string (required, 1..128 chars, == map key)
+//         - display_name: string (required, 0..100 chars)
+//         - email: string (required, empty or valid email, max 254 chars)
+//         - photo_url: string (required, empty or http(s) URL, max 2048 chars)
+//     - created_by: string (required, immutable, 1..128 chars, == request.auth.uid on create)
+//     - created_at: int (required, immutable, > 0)
+//     - last_message: string (required, 0..500 chars)
+//     - last_message_at: int (required, >= 0)
+//     - last_message_sender_id: string (required, 0..128 chars)
+//     - typing_users: list<string> (required, 0..2 participant UIDs; [] on create)
+//
+// Subcollection: private_chats/{chatId}/messages/{messageId}
+//   Document ID: Auto-generated Firestore message ID
+//   Fields: Same MessageDto schema as rooms/{roomId}/messages/{messageId} (with room_id == chatId)
+//
+// Collection: rooms/{roomId}
+//   Document ID: Auto-generated Firestore room ID
+//   Fields:
+//     - room_id: string (required, immutable, == roomId)
+//     - room_name: string (required, immutable, 1..100 chars)
+//     - room_photo_url: string (required on create, optional on legacy docs, empty or http(s) URL, max 2048 chars)
+//     - invite_code: string (required, immutable, 6 uppercase alphanumeric chars)
+//     - created_by: string (required, immutable, == request.auth.uid on create)
+//     - members: list<string> (required, 1..50 UIDs)
+//     - created_at: int (required, immutable, > 0)
+//     - typing_users: list<string> (required on create, optional on legacy docs, 0..50 UIDs)
+//
+// Subcollection: rooms/{roomId}/messages/{messageId}
+//   Document ID: Auto-generated Firestore message ID
+//   Fields:
+//     - message_id: string (required, == messageId, 1..128 chars)
+//     - room_id: string (required, == roomId, 1..128 chars)
+//     - sender_id: string (required, == request.auth.uid on create)
+//     - sender_name: string (required, 0..100 chars)
+//     - sender_photo_url: string (required, empty or http(s) URL, max 2048 chars)
+//     - content: string (required, 0..5000 chars)
+//     - image_url: string (required, empty or http(s) URL, max 2048 chars; valid http(s) URL when type == 'IMAGE')
+//     - document_url: string (required, empty or http(s) URL, max 2048 chars; valid http(s) URL when type == 'DOCUMENT')
+//     - document_name: string (required, 0..255 chars; 1..255 chars when type == 'DOCUMENT')
+//     - document_size: int (required, 0..52428800 bytes)
+//     - document_mime_type: string (required, 0..150 chars)
+//     - type: string (required, 'TEXT' | 'IMAGE' | 'DOCUMENT' | 'WHISPER' | 'CAPSULE')
+//     - timestamp: int (required, > 0)
+//     - unlock_at: int (required, >= 0)
+//     - is_read: bool (required)
+//     - delivered_to: list<string> (required on create, optional on legacy docs, 0..50 UIDs; [] on create)
+//     - read_by: map<string, ReadReceipt> (required on create, optional on legacy docs, 0..50 entries; {} on create)
+//       Each ReadReceipt map value contains:
+//         - user_id: string (required, 1..128 chars, == map key / request.auth.uid on update)
+//         - user_name: string (required, 0..100 chars)
+//         - user_photo_url: string (required, empty or http(s) URL, max 2048 chars)
+//         - read_at: int (required, > 0)
+//
+// Subcollection: rooms/{roomId}/memories/{memoryId}
+//   Document ID: Auto-generated Firestore memory ID
+//   Fields:
+//     - id: string (required, immutable, == memoryId, 1..128 chars)
+//     - title: string (required, 0..200 chars)
+//     - content: string (required, 0..20000 chars)
+//     - markdown_content: string (required, 0..20000 chars)
+//     - cover_image_url: string (required, empty or http(s) URL, max 2048 chars)
+//     - style_config: map (required, keys subset of ['theme', 'font_family', 'bg_color'])
+//     - location_tag: string (required, 0..150 chars)
+//     - memory_date: int (required, >= 0)
+//     - created_by: string (required, immutable, == request.auth.uid on create)
+//     - likes: list<string> (required, 0..50 UIDs)
+//     - comment_count: int (required, >= 0, == 0 on create)
+//     - created_at: int (required, immutable, > 0)
+//     - updated_at: int (required, > 0)
+//
+// Subcollection: rooms/{roomId}/memories/{memoryId}/comments/{commentId}
+//   Document ID: Auto-generated Firestore comment ID
+//   Fields:
+//     - comment_id: string (required, == commentId, 1..128 chars)
+//     - memory_id: string (required, == memoryId, 1..128 chars)
+//     - room_id: string (required, == roomId, 1..128 chars)
+//     - user_id: string (required, == request.auth.uid on create)
+//     - user_name: string (required, 0..100 chars)
+//     - user_photo_url: string (required, empty or http(s) URL, max 2048 chars)
+//     - content: string (required, 1..2000 chars)
+//     - created_at: int (required, > 0)
+//
+// ============================================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ========================================================================
+    // Global Helper Functions
+    // ========================================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function uidUnchanged() {
+      return !('uid' in request.resource.data) ||
+        request.resource.data.uid == request.auth.uid;
+    }
+
+    function uidNotModified() {
+      return !('uid' in request.resource.data) ||
+        request.resource.data.uid == resource.data.uid;
+    }
+
+    function hasRequiredFields(data, fields) {
+      return data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(data, fields) {
+      return data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidUrl(url) {
+      return url is string &&
+        url.size() <= 2048 &&
+        (url.matches("^https://.*") || url.matches("^http://.*"));
+    }
+
+    function isValidUrlOrEmpty(url) {
+      return url is string && (url == "" || isValidUrl(url));
+    }
+
+    function isValidEmail(email) {
+      return email is string &&
+        email.size() <= 254 &&
+        email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    function isValidEmailOrEmpty(email) {
+      return email is string && (email == "" || isValidEmail(email));
+    }
+
+    function isValidList(listVal, minSize, maxSize) {
+      return listVal is list &&
+        listVal.size() >= minSize &&
+        listVal.size() <= maxSize;
+    }
+
+    // Room membership helpers
+    function isRoomMemberData(roomData) {
+      return isAuthenticated() &&
+        'members' in roomData &&
+        roomData.members is list &&
+        request.auth.uid in roomData.members;
+    }
+
+    function roomExists(roomId) {
+      return exists(/databases/$(database)/documents/rooms/$(roomId));
+    }
+
+    function isRoomMember(roomId) {
+      return isAuthenticated() &&
+        roomExists(roomId) &&
+        isRoomMemberData(get(/databases/$(database)/documents/rooms/$(roomId)).data);
+    }
+
+    function isRoomCreatorData(roomData) {
+      return isAuthenticated() &&
+        'created_by' in roomData &&
+        roomData.created_by == request.auth.uid;
+    }
+
+    function isRoomCreator(roomId) {
+      return isAuthenticated() &&
+        roomExists(roomId) &&
+        isRoomCreatorData(get(/databases/$(database)/documents/rooms/$(roomId)).data);
+    }
+
+    function memoryExists(roomId, memoryId) {
+      return exists(/databases/$(database)/documents/rooms/$(roomId)/memories/$(memoryId));
+    }
+
+    // Private chat participation helpers
+    function isPrivateChatParticipantData(chatData) {
+      return isAuthenticated() &&
+        'participants' in chatData &&
+        chatData.participants is list &&
+        request.auth.uid in chatData.participants;
+    }
+
+    function privateChatExists(chatId) {
+      return exists(/databases/$(database)/documents/private_chats/$(chatId));
+    }
+
+    function isPrivateChatParticipant(chatId) {
+      return isAuthenticated() &&
+        privateChatExists(chatId) &&
+        isPrivateChatParticipantData(get(/databases/$(database)/documents/private_chats/$(chatId)).data);
+    }
+
+    // ========================================================================
+    // Domain Validators (Used in BOTH create and update)
+    // ========================================================================
+
+    function isValidUser(data, userId) {
+      let allowed = ['uid', 'display_name', 'email', 'photo_url', 'custom_status'];
+      return hasOnlyAllowedFields(data, allowed) &&
+        hasRequiredFields(data, allowed) &&
+        data.uid is string &&
+        data.uid == userId &&
+        isValidString(data.display_name, 0, 100) &&
+        isValidEmailOrEmpty(data.email) &&
+        isValidUrlOrEmpty(data.photo_url) &&
+        isValidString(data.custom_status, 0, 100);
+    }
+
+    function isValidUserDirectory(data, emailKey) {
+      let allowed = [
+        'uid', 'display_name', 'email', 'photo_url', 'custom_status', 'updated_at'
+      ];
+      return hasOnlyAllowedFields(data, allowed) &&
+        hasRequiredFields(data, allowed) &&
+        isValidString(data.uid, 1, 128) &&
+        isValidString(data.display_name, 0, 100) &&
+        isValidEmail(data.email) &&
+        data.email == emailKey &&
+        emailKey.matches("^[^A-Z]+$") &&
+        isValidUrlOrEmpty(data.photo_url) &&
+        isValidString(data.custom_status, 0, 100) &&
+        data.updated_at is int &&
+        data.updated_at > 0;
+    }
+
+    function isValidRoom(data, roomId) {
+      let allowed = [
+        'room_id', 'room_name', 'room_photo_url', 'invite_code',
+        'created_by', 'members', 'created_at', 'typing_users'
+      ];
+      return hasOnlyAllowedFields(data, allowed) &&
+        hasRequiredFields(data, allowed) &&
+        isValidString(data.room_id, 1, 128) &&
+        data.room_id == roomId &&
+        isValidString(data.room_name, 1, 100) &&
+        isValidUrlOrEmpty(data.room_photo_url) &&
+        data.invite_code is string &&
+        data.invite_code.matches("^[A-Z0-9]{6}$") &&
+        isValidString(data.created_by, 1, 128) &&
+        isValidList(data.members, 1, 50) &&
+        data.created_at is int &&
+        data.created_at > 0 &&
+        isValidList(data.typing_users, 0, 50);
+    }
+
+    function isValidRoomJoinChange(oldMembers, newMembers) {
+      return (
+        !(request.auth.uid in oldMembers) &&
+        (request.auth.uid in newMembers) &&
+        newMembers.hasAll(oldMembers) &&
+        newMembers.size() == oldMembers.size() + 1
+      ) || (
+        (request.auth.uid in oldMembers) &&
+        newMembers == oldMembers
+      );
+    }
+
+    // Allows non-members to join by adding ONLY their own UID to `members`
+    // (also handles idempotent arrayUnion if an existing member runs joinRoomByCode).
+    // Validates only the `members` transition so pre-existing/legacy room docs
+    // missing newer fields (e.g. `typing_users`) or having legacy fields still work.
+    function isValidRoomJoinUpdate() {
+      let affected = request.resource.data.diff(resource.data).affectedKeys();
+      return affected.hasOnly(['members']) &&
+        'members' in request.resource.data &&
+        isValidList(request.resource.data.members, 1, 50) &&
+        (
+          (
+            (!('members' in resource.data) || resource.data.members == null) &&
+            request.resource.data.members == [request.auth.uid]
+          ) ||
+          (
+            'members' in resource.data &&
+            resource.data.members is list &&
+            isValidRoomJoinChange(resource.data.members, request.resource.data.members)
+          )
+        );
+    }
+
+    function isValidTypingUsersChange(oldTyping, newTyping) {
+      return (
+        !(request.auth.uid in oldTyping) &&
+        (request.auth.uid in newTyping) &&
+        newTyping.hasAll(oldTyping) &&
+        newTyping.size() == oldTyping.size() + 1
+      ) || (
+        (request.auth.uid in oldTyping) &&
+        !(request.auth.uid in newTyping) &&
+        oldTyping.hasAll(newTyping) &&
+        newTyping.size() == oldTyping.size() - 1
+      ) || (
+        newTyping == oldTyping
+      );
+    }
+
+    // Allows existing members to add/remove ONLY their own UID in `typing_users`,
+    // including on pre-existing/legacy room docs where `typing_users` was absent/null.
+    function isValidTypingUsersUpdate() {
+      let affected = request.resource.data.diff(resource.data).affectedKeys();
+      return isRoomMemberData(resource.data) &&
+        affected.hasOnly(['typing_users']) &&
+        'typing_users' in request.resource.data &&
+        isValidList(request.resource.data.typing_users, 0, 50) &&
+        (
+          (
+            (!('typing_users' in resource.data) || resource.data.typing_users == null) &&
+            (
+              request.resource.data.typing_users == [request.auth.uid] ||
+              request.resource.data.typing_users == []
+            )
+          ) ||
+          (
+            'typing_users' in resource.data &&
+            resource.data.typing_users is list &&
+            isValidTypingUsersChange(resource.data.typing_users, request.resource.data.typing_users)
+          )
+        );
+    }
+
+    // Allows existing room members to update ONLY `room_photo_url`,
+    // safely supporting legacy room docs that may lack `room_photo_url` or `typing_users`.
+    function isValidRoomPhotoUpdate() {
+      let affected = request.resource.data.diff(resource.data).affectedKeys();
+      return isRoomMemberData(resource.data) &&
+        affected.hasOnly(['room_photo_url']) &&
+        'room_photo_url' in request.resource.data &&
+        isValidUrlOrEmpty(request.resource.data.room_photo_url);
+    }
+
+    function isValidReadReceipt(receipt, uid) {
+      let allowed = ['user_id', 'user_name', 'user_photo_url', 'read_at'];
+      return receipt is map &&
+        hasOnlyAllowedFields(receipt, allowed) &&
+        hasRequiredFields(receipt, allowed) &&
+        isValidString(receipt.user_id, 1, 128) &&
+        receipt.user_id == uid &&
+        isValidString(receipt.user_name, 0, 100) &&
+        isValidUrlOrEmpty(receipt.user_photo_url) &&
+        receipt.read_at is int &&
+        receipt.read_at > 0;
+    }
+
+    function isValidMessage(data, roomId, messageId) {
+      let allowed = [
+        'message_id', 'room_id', 'sender_id', 'sender_name', 'sender_photo_url',
+        'content', 'image_url', 'document_url', 'document_name', 'document_size',
+        'document_mime_type', 'type', 'timestamp', 'unlock_at', 'is_read',
+        'delivered_to', 'read_by'
+      ];
+      let validTypes = ['TEXT', 'IMAGE', 'DOCUMENT', 'WHISPER', 'CAPSULE'];
+      return hasOnlyAllowedFields(data, allowed) &&
+        hasRequiredFields(data, allowed) &&
+        isValidString(data.message_id, 1, 128) &&
+        data.message_id == messageId &&
+        isValidString(data.room_id, 1, 128) &&
+        data.room_id == roomId &&
+        isValidString(data.sender_id, 1, 128) &&
+        isValidString(data.sender_name, 0, 100) &&
+        isValidUrlOrEmpty(data.sender_photo_url) &&
+        isValidString(data.content, 0, 5000) &&
+        isValidUrlOrEmpty(data.image_url) &&
+        isValidUrlOrEmpty(data.document_url) &&
+        isValidString(data.document_name, 0, 255) &&
+        data.document_size is int &&
+        data.document_size >= 0 &&
+        data.document_size <= 52428800 &&
+        isValidString(data.document_mime_type, 0, 150) &&
+        data.type in validTypes &&
+        (data.type != 'IMAGE' || isValidUrl(data.image_url)) &&
+        (data.type != 'DOCUMENT' || (
+          isValidUrl(data.document_url) &&
+          isValidString(data.document_name, 1, 255)
+        )) &&
+        data.timestamp is int &&
+        data.timestamp > 0 &&
+        data.unlock_at is int &&
+        data.unlock_at >= 0 &&
+        data.is_read is bool &&
+        isValidList(data.delivered_to, 0, 50) &&
+        data.read_by is map &&
+        data.read_by.size() <= 50;
+    }
+
+    function isValidDeliveredToTransition(oldDelivered, newDelivered) {
+      return (
+        !(request.auth.uid in oldDelivered) &&
+        (request.auth.uid in newDelivered) &&
+        newDelivered.hasAll(oldDelivered) &&
+        newDelivered.size() == oldDelivered.size() + 1
+      ) || (
+        (request.auth.uid in oldDelivered) &&
+        newDelivered == oldDelivered
+      );
+    }
+
+    function isValidDeliveredToFieldUpdate(affected) {
+      return !('delivered_to' in affected) || (
+        'delivered_to' in request.resource.data &&
+        isValidList(request.resource.data.delivered_to, 0, 50) &&
+        (
+          (
+            (!('delivered_to' in resource.data) || resource.data.delivered_to == null) &&
+            request.resource.data.delivered_to == [request.auth.uid]
+          ) ||
+          (
+            'delivered_to' in resource.data &&
+            resource.data.delivered_to is list &&
+            isValidDeliveredToTransition(resource.data.delivered_to, request.resource.data.delivered_to)
+          )
+        )
+      );
+    }
+
+    function isValidReadByFieldUpdate(affected) {
+      return !('read_by' in affected) || (
+        'read_by' in request.resource.data &&
+        request.resource.data.read_by is map &&
+        request.resource.data.read_by.size() <= 50 &&
+        request.auth.uid in request.resource.data.read_by &&
+        isValidReadReceipt(request.resource.data.read_by[request.auth.uid], request.auth.uid) &&
+        (
+          (
+            (!('read_by' in resource.data) || resource.data.read_by == null) &&
+            request.resource.data.read_by.keys().hasOnly([request.auth.uid])
+          ) ||
+          (
+            'read_by' in resource.data &&
+            resource.data.read_by is map &&
+            request.resource.data.read_by.diff(resource.data.read_by).affectedKeys().hasOnly([request.auth.uid])
+          )
+        )
+      );
+    }
+
+    // Allows room members to update ONLY delivery & read receipt fields
+    // (`delivered_to`, `read_by`, `is_read`) while keeping all message contents immutable.
+    // Safely handles legacy message docs where `delivered_to` or `read_by` may be absent/null.
+    function isValidMessageReceiptUpdate() {
+      let affected = request.resource.data.diff(resource.data).affectedKeys();
+      return affected.hasOnly(['delivered_to', 'read_by', 'is_read']) &&
+        isValidDeliveredToFieldUpdate(affected) &&
+        isValidReadByFieldUpdate(affected) &&
+        (!('is_read' in affected) || request.resource.data.is_read == true);
+    }
+
+    function isValidStyleConfig(styleConfig) {
+      return styleConfig is map &&
+        styleConfig.keys().hasOnly(['theme', 'font_family', 'bg_color']) &&
+        (!('theme' in styleConfig) || isValidString(styleConfig.theme, 0, 50)) &&
+        (!('font_family' in styleConfig) || isValidString(styleConfig.font_family, 0, 50)) &&
+        (!('bg_color' in styleConfig) || isValidString(styleConfig.bg_color, 0, 50));
+    }
+
+    function isValidMemory(data, memoryId) {
+      let allowed = [
+        'id', 'title', 'content', 'markdown_content', 'cover_image_url',
+        'style_config', 'location_tag', 'memory_date', 'created_by',
+        'likes', 'comment_count', 'created_at', 'updated_at'
+      ];
+      return hasOnlyAllowedFields(data, allowed) &&
+        hasRequiredFields(data, allowed) &&
+        isValidString(data.id, 1, 128) &&
+        data.id == memoryId &&
+        isValidString(data.title, 0, 200) &&
+        isValidString(data.content, 0, 20000) &&
+        isValidString(data.markdown_content, 0, 20000) &&
+        isValidUrlOrEmpty(data.cover_image_url) &&
+        isValidStyleConfig(data.style_config) &&
+        isValidString(data.location_tag, 0, 150) &&
+        data.memory_date is int &&
+        data.memory_date >= 0 &&
+        isValidString(data.created_by, 1, 128) &&
+        isValidList(data.likes, 0, 50) &&
+        data.comment_count is int &&
+        data.comment_count >= 0 &&
+        data.created_at is int &&
+        data.created_at > 0 &&
+        data.updated_at is int &&
+        data.updated_at > 0;
+    }
+
+    function isValidMemoryLikeChange(oldLikes, newLikes) {
+      return (
+        !(request.auth.uid in oldLikes) &&
+        (request.auth.uid in newLikes) &&
+        newLikes.hasAll(oldLikes) &&
+        newLikes.size() == oldLikes.size() + 1
+      ) || (
+        (request.auth.uid in oldLikes) &&
+        !(request.auth.uid in newLikes) &&
+        oldLikes.hasAll(newLikes) &&
+        newLikes.size() == oldLikes.size() - 1
+      );
+    }
+
+    // Allows any room member to toggle ONLY their own UID in `likes`
+    // (safely handles pre-existing/legacy memory docs without `likes` or newer fields).
+    function isValidMemoryLikeUpdate() {
+      let affected = request.resource.data.diff(resource.data).affectedKeys();
+      return affected.hasOnly(['likes']) &&
+        'likes' in request.resource.data &&
+        isValidList(request.resource.data.likes, 0, 50) &&
+        (
+          (
+            (!('likes' in resource.data) || resource.data.likes == null) &&
+            (
+              request.resource.data.likes == [request.auth.uid] ||
+              request.resource.data.likes == []
+            )
+          ) ||
+          (
+            'likes' in resource.data &&
+            resource.data.likes is list &&
+            isValidMemoryLikeChange(resource.data.likes, request.resource.data.likes)
+          )
+        );
+    }
+
+    // Allows any room member to increment/decrement `comment_count` by 1
+    // in a batch alongside comment creation/deletion.
+    function isValidMemoryCommentCountUpdate() {
+      let affected = request.resource.data.diff(resource.data).affectedKeys();
+      return affected.hasOnly(['comment_count']) &&
+        'comment_count' in request.resource.data &&
+        request.resource.data.comment_count is int &&
+        request.resource.data.comment_count >= 0 &&
+        (
+          (
+            (!('comment_count' in resource.data) || resource.data.comment_count == null) &&
+            request.resource.data.comment_count == 1
+          ) ||
+          (
+            'comment_count' in resource.data &&
+            resource.data.comment_count is int &&
+            math.abs(request.resource.data.comment_count - resource.data.comment_count) == 1
+          )
+        );
+    }
+
+    function isValidMemoryComment(data, roomId, memoryId, commentId) {
+      let allowed = [
+        'comment_id', 'memory_id', 'room_id', 'user_id',
+        'user_name', 'user_photo_url', 'content', 'created_at'
+      ];
+      return hasOnlyAllowedFields(data, allowed) &&
+        hasRequiredFields(data, allowed) &&
+        isValidString(data.comment_id, 1, 128) &&
+        data.comment_id == commentId &&
+        isValidString(data.memory_id, 1, 128) &&
+        data.memory_id == memoryId &&
+        isValidString(data.room_id, 1, 128) &&
+        data.room_id == roomId &&
+        isValidString(data.user_id, 1, 128) &&
+        isValidString(data.user_name, 0, 100) &&
+        isValidUrlOrEmpty(data.user_photo_url) &&
+        isValidString(data.content, 1, 2000) &&
+        data.created_at is int &&
+        data.created_at > 0;
+    }
+
+    function isValidPrivateChatParticipant(profile, expectedUid) {
+      let allowed = ['uid', 'display_name', 'email', 'photo_url'];
+      return profile is map &&
+        hasOnlyAllowedFields(profile, allowed) &&
+        hasRequiredFields(profile, allowed) &&
+        isValidString(profile.uid, 1, 128) &&
+        profile.uid == expectedUid &&
+        isValidString(profile.display_name, 0, 100) &&
+        isValidEmailOrEmpty(profile.email) &&
+        isValidUrlOrEmpty(profile.photo_url);
+    }
+
+    function isValidPrivateChat(data, chatId) {
+      let allowed = [
+        'chat_id', 'participants', 'participant_profiles', 'created_by',
+        'created_at', 'last_message', 'last_message_at',
+        'last_message_sender_id', 'typing_users'
+      ];
+      return hasOnlyAllowedFields(data, allowed) &&
+        hasRequiredFields(data, allowed) &&
+        isValidString(data.chat_id, 1, 128) &&
+        data.chat_id == chatId &&
+        data.participants is list &&
+        data.participants.size() == 2 &&
+        isValidString(data.participants[0], 1, 128) &&
+        isValidString(data.participants[1], 1, 128) &&
+        data.participants[0] != data.participants[1] &&
+        data.participant_profiles is map &&
+        data.participant_profiles.size() <= 2 &&
+        data.participant_profiles.keys().hasOnly(data.participants) &&
+        (!(data.participants[0] in data.participant_profiles) ||
+          isValidPrivateChatParticipant(
+            data.participant_profiles[data.participants[0]],
+            data.participants[0]
+          )) &&
+        (!(data.participants[1] in data.participant_profiles) ||
+          isValidPrivateChatParticipant(
+            data.participant_profiles[data.participants[1]],
+            data.participants[1]
+          )) &&
+        isValidString(data.created_by, 1, 128) &&
+        data.created_at is int &&
+        data.created_at > 0 &&
+        isValidString(data.last_message, 0, 500) &&
+        data.last_message_at is int &&
+        data.last_message_at >= 0 &&
+        isValidString(data.last_message_sender_id, 0, 128) &&
+        isValidList(data.typing_users, 0, 2) &&
+        data.participants.hasAll(data.typing_users);
+    }
+
+    function isValidPrivateChatTypingUpdate() {
+      let affected = request.resource.data.diff(resource.data).affectedKeys();
+      return affected.hasOnly(['typing_users']) &&
+        'typing_users' in request.resource.data &&
+        isValidList(request.resource.data.typing_users, 0, 2) &&
+        'typing_users' in resource.data &&
+        resource.data.typing_users is list &&
+        isValidTypingUsersChange(resource.data.typing_users, request.resource.data.typing_users);
+    }
+
+    function isValidPrivateChatProfilesUpdate() {
+      let affected = request.resource.data.diff(resource.data).affectedKeys();
+      return affected.hasOnly(['participant_profiles']);
+    }
+
+    function isValidPrivateChatLastMessageUpdate() {
+      let affected = request.resource.data.diff(resource.data).affectedKeys();
+      return affected.hasOnly(['last_message', 'last_message_at', 'last_message_sender_id']) &&
+        request.resource.data.last_message_sender_id == request.auth.uid &&
+        request.resource.data.last_message_at > 0;
+    }
+
+    // ========================================================================
+    // Collection Rules
+    // ========================================================================
+
+    // 1. User Profiles
+    // - `get`: Users can only read their own profile document (`observeUserProfile`
+    //   and `signInWithGoogleToken` only query the current user's UID).
+    // - `list`: Limited to `limit <= 1` for authenticated exact-email fallback
+    //   lookups (`findUserByEmail` when a legacy user lacks `user_directory`),
+    //   preventing multi-doc enumeration/dumps.
+    // - `create`/`update`: Owner-only with strict schema validation.
+    // - `delete`: Denied.
+    match /users/{userId} {
+      allow get: if isOwner(userId);
+      allow list: if isAuthenticated() &&
+        request.query.limit != null &&
+        request.query.limit <= 1;
+      allow create: if isOwner(userId) &&
+        uidUnchanged() &&
+        isValidUser(request.resource.data, userId);
+      allow update: if isOwner(userId) &&
+        uidNotModified() &&
+        isValidUser(request.resource.data, userId);
+      allow delete: if false;
+    }
+
+    // 1b. User Directory (Exact-Email Lookup)
+    // - `get`: Authenticated users can look up a single entry by exact lowercase email doc ID.
+    // - `list`: Denied to prevent user/email enumeration.
+    // - `create`: Authenticated user may create their own directory entry (`uid == request.auth.uid`).
+    // - `update`: Only the owning user (`resource.data.uid == request.auth.uid`) may update,
+    //   keeping `uid` and `email` immutable.
+    // - `delete`: Denied.
+    match /user_directory/{emailKey} {
+      allow get: if isAuthenticated();
+      allow list: if false;
+      allow create: if isAuthenticated() &&
+        request.resource.data.uid == request.auth.uid &&
+        isValidUserDirectory(request.resource.data, emailKey);
+      allow update: if isAuthenticated() &&
+        resource.data.uid == request.auth.uid &&
+        request.resource.data.uid == request.auth.uid &&
+        areImmutableFieldsUnchanged(['uid', 'email']) &&
+        isValidUserDirectory(request.resource.data, emailKey);
+      allow delete: if false;
+    }
+
+    // 2. Rooms
+    // - `get`: only existing room members (`observeRoom`, post-join `get()`).
+    // - `list`:
+    //     a) `observeUserRooms` / `fetchUserRoomsOnce`: `whereArrayContains("members", uid)`
+    //        uses the canonical statically-provable expression
+    //        `request.auth.uid in resource.data.members` directly on `resource.data.members`
+    //        (without extra `'members' in resource.data` or `is list` checks that can
+    //        cause Firestore's static query analyzer to reject `array-contains` queries).
+    //     b) `joinRoomByCode`: `whereEqualTo("invite_code", code).limit(1)` is
+    //        performed by an authenticated non-member before joining. Requiring
+    //        `request.query.limit != null && request.query.limit <= 1` permits
+    //        the 1-document invite-code lookup without exposing multi-doc dumps.
+    // - `create`: authenticated creator sets `created_by == request.auth.uid`,
+    //   initializes `members` with only their own UID, and empty `typing_users`.
+    // - `update`: either a non-member joining via `members` (`joinRoomByCode`),
+    //   an existing member toggling their own UID in `typing_users`, or an
+    //   existing member updating `room_photo_url`.
+    // - `delete`: only the original room creator (`created_by == request.auth.uid`).
+    match /rooms/{roomId} {
+      allow get: if isRoomMemberData(resource.data);
+      allow list: if isAuthenticated() && request.auth.uid in resource.data.members;
+      allow list: if isAuthenticated() &&
+        request.query.limit != null &&
+        request.query.limit <= 1;
+      allow create: if isAuthenticated() &&
+        isValidRoom(request.resource.data, roomId) &&
+        request.resource.data.created_by == request.auth.uid &&
+        request.resource.data.members.size() == 1 &&
+        request.auth.uid in request.resource.data.members &&
+        request.resource.data.typing_users.size() == 0;
+      allow update: if isAuthenticated() &&
+        (isValidRoomJoinUpdate() || isValidTypingUsersUpdate() || isValidRoomPhotoUpdate());
+      allow delete: if isAuthenticated() &&
+        'created_by' in resource.data &&
+        resource.data.created_by == request.auth.uid;
+
+      // 3. Room Messages
+      // - Only room members may read or send messages (`sender_id == uid`),
+      //   initializing `delivered_to` to [] and `read_by` to {}.
+      // - Room members may only update delivery/read receipt fields (`delivered_to`,
+      //   `read_by`, `is_read`); all message contents remain 100% immutable.
+      // - Room creator (during room deletion cleanup) or room members (for
+      //   WHISPER messages or their own messages) may delete messages.
+      match /messages/{messageId} {
+        allow read: if isRoomMember(roomId);
+        allow create: if isRoomMember(roomId) &&
+          isValidMessage(request.resource.data, roomId, messageId) &&
+          request.resource.data.sender_id == request.auth.uid &&
+          request.resource.data.delivered_to.size() == 0 &&
+          request.resource.data.read_by.size() == 0;
+        allow update: if isRoomMember(roomId) &&
+          isValidMessageReceiptUpdate();
+        allow delete: if isRoomCreator(roomId) ||
+          (isRoomMember(roomId) &&
+            (resource.data.type == 'WHISPER' || resource.data.sender_id == request.auth.uid));
+      }
+
+      // 4. Room Memories
+      // - Only room members may read or create memories (`created_by == uid`).
+      // - Author may update their own memory (immutable fields protected).
+      // - Room creator (during room deletion cleanup) or memory author may delete memories.
+      // - Any room member may toggle their own UID in `likes` (`toggleMemoryLike`)
+      //   or adjust `comment_count` by +/- 1 in batch with comment add/delete.
+      match /memories/{memoryId} {
+        allow read: if isRoomMember(roomId);
+        allow create: if isRoomMember(roomId) &&
+          isValidMemory(request.resource.data, memoryId) &&
+          request.resource.data.created_by == request.auth.uid &&
+          request.resource.data.likes.size() == 0 &&
+          request.resource.data.comment_count == 0;
+        allow update: if isRoomMember(roomId) &&
+          (
+            (
+              isValidMemory(request.resource.data, memoryId) &&
+              resource.data.created_by == request.auth.uid &&
+              areImmutableFieldsUnchanged([
+                'id', 'created_by', 'created_at', 'likes', 'comment_count'
+              ])
+            ) ||
+            isValidMemoryLikeUpdate() ||
+            isValidMemoryCommentCountUpdate()
+          );
+        allow delete: if isRoomCreator(roomId) ||
+          (isRoomMember(roomId) && resource.data.created_by == request.auth.uid);
+
+        // 5. Memory Comments
+        // - Only room members may read or create comments on an existing memory.
+        // - Room creator (during room deletion cleanup) or comment author may delete comments.
+        match /comments/{commentId} {
+          allow read: if isRoomMember(roomId) && memoryExists(roomId, memoryId);
+          allow create: if isRoomMember(roomId) &&
+            memoryExists(roomId, memoryId) &&
+            isValidMemoryComment(request.resource.data, roomId, memoryId, commentId) &&
+            request.resource.data.user_id == request.auth.uid;
+          allow update: if false;
+          allow delete: if isRoomCreator(roomId) ||
+            (isRoomMember(roomId) && resource.data.user_id == request.auth.uid);
+        }
+      }
+    }
+
+    // 6. Private 1-on-1 Chats
+    // - `get`: Authenticated participant (`resource == null` allows checking a
+    //   non-existent deterministic `uidA_uidB` doc without PERMISSION_DENIED).
+    // - `list`: Statically provable participant filter for `whereArrayContains("participants", uid)`.
+    // - `create`: Authenticated participant creates chat with `created_by == uid`,
+    //   empty `typing_users`, and valid schema.
+    // - `update`: Existing participant may update (a) own UID in `typing_users`,
+    //   (b) `participant_profiles`, or (c) `last_message*` fields (`last_message_sender_id == uid`)
+    //   while keeping `chat_id`, `participants`, `created_by`, `created_at` immutable.
+    // - `delete`: Either participant may delete the private chat.
+    match /private_chats/{chatId} {
+      allow get: if isAuthenticated() &&
+        (resource == null || request.auth.uid in resource.data.participants);
+      allow list: if isAuthenticated() &&
+        request.auth.uid in resource.data.participants;
+      allow create: if isAuthenticated() &&
+        isValidPrivateChat(request.resource.data, chatId) &&
+        request.auth.uid in request.resource.data.participants &&
+        request.resource.data.created_by == request.auth.uid &&
+        request.resource.data.typing_users.size() == 0;
+      allow update: if isPrivateChatParticipantData(resource.data) &&
+        isValidPrivateChat(request.resource.data, chatId) &&
+        areImmutableFieldsUnchanged(['chat_id', 'participants', 'created_by', 'created_at']) &&
+        (
+          isValidPrivateChatTypingUpdate() ||
+          isValidPrivateChatProfilesUpdate() ||
+          isValidPrivateChatLastMessageUpdate()
+        );
+      allow delete: if isAuthenticated() &&
+        request.auth.uid in resource.data.participants;
+
+      // 7. Private Chat Messages
+      // - Reuses `MessageDto` schema with `room_id == chatId`.
+      // - Only chat participants may read, send (`sender_id == uid`, empty receipts),
+      //   update delivery/read receipts, or delete (recall / whisper burn / chat cleanup).
+      match /messages/{messageId} {
+        allow read: if isPrivateChatParticipant(chatId);
+        allow create: if isPrivateChatParticipant(chatId) &&
+          isValidMessage(request.resource.data, chatId, messageId) &&
+          request.resource.data.sender_id == request.auth.uid &&
+          request.resource.data.delivered_to.size() == 0 &&
+          request.resource.data.read_by.size() == 0;
+        allow update: if isPrivateChatParticipant(chatId) &&
+          isValidMessage(request.resource.data, chatId, messageId) &&
+          isValidMessageReceiptUpdate();
+        allow delete: if isPrivateChatParticipant(chatId);
+      }
+    }
+
+    // ========================================================================
+    // Deny-by-Default Fallback
+    // ========================================================================
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

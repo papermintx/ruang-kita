@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="512" y2="512" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#4F46E5" />
+      <stop offset="50%" stop-color="#7C3AED" />
+      <stop offset="100%" stop-color="#EC4899" />
+    </linearGradient>
+    <linearGradient id="heartDotGrad" x1="298" y1="256" x2="362" y2="320" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F43F5E" />
+      <stop offset="100%" stop-color="#FB7185" />
+    </linearGradient>
+  </defs>
+
+  <!-- Latar Belakang Squircle -->
+  <rect width="512" height="512" rx="128" fill="url(#bgGrad)" />
+
+  <!-- Ambient Highlight -->
+  <circle cx="110" cy="110" r="140" fill="#FFFFFF" fill-opacity="0.08" />
+  <circle cx="420" cy="410" r="120" fill="#FFFFFF" fill-opacity="0.06" />
+
+  <!-- Ikon Ruang Kita (terpusat dalam safe zone 70%) -->
+  <g transform="translate(2, -25) translate(254, 281) scale(0.70) translate(-254, -281)">
+    <!-- Bayangan halus gelembung -->
+    <path d="M160,168 C210,168 250,208 250,258 C250,278 243,296 232,310 L245,353 L200,340 C188,346 174,348 160,348 C110,348 70,308 70,258 C70,208 110,168 160,168 Z" fill="#000000" fill-opacity="0.14" />
+    <path d="M330,188 C390,188 438,236 438,296 C438,356 390,404 330,404 C314,404 298,401 284,394 L230,410 L246,358 C231,341 222,319 222,296 C222,236 270,188 330,188 Z" fill="#000000" fill-opacity="0.18" />
+
+    <!-- Gelembung Kiri -->
+    <path d="M160,160 C210,160 250,200 250,250 C250,270 243,288 232,302 L245,345 L200,332 C188,338 174,340 160,340 C110,340 70,300 70,250 C70,200 110,160 160,160 Z" fill="#EBE4FF" fill-opacity="0.92" />
+
+    <!-- Gelembung Kanan -->
+    <path d="M330,180 C390,180 438,228 438,288 C438,348 390,396 330,396 C314,396 298,393 284,386 L230,402 L246,350 C231,333 222,311 222,288 C222,228 270,180 330,180 Z" fill="#FFFFFF" />
+
+    <!-- Aksen Lingkaran Hati/Ikatan -->
+    <circle cx="330" cy="288" r="32" fill="url(#heartDotGrad)" />
+
+    <!-- Aksen Lingkaran Kecil -->
+    <circle cx="200" cy="245" r="18" fill="#7C3AED" fill-opacity="0.78" />
+
+    <!-- Kilau Bintang Kuning -->
+    <circle cx="390" cy="225" r="9" fill="#FDE047" />
+  </g>
+</svg>

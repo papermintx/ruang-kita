@@ -1,0 +1,62 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="200dp"
+    android:height="200dp"
+    android:viewportWidth="512"
+    android:viewportHeight="512">
+
+    <!-- Latar Belakang Squircle -->
+    <path
+        android:pathData="M128,0 L384,0 A128,128 0 0,1 512,128 L512,384 A128,128 0 0,1 384,512 L128,512 A128,128 0 0,1 0,384 L0,128 A128,128 0 0,1 128,0 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="0"
+                android:startY="0"
+                android:endX="512"
+                android:endY="512"
+                android:type="linear">
+                <item android:offset="0.0" android:color="#FF4F46E5" />
+                <item android:offset="0.5" android:color="#FF7C3AED" />
+                <item android:offset="1.0" android:color="#FFEC4899" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Gelembung Kiri -->
+    <path
+        android:pathData="M160,160 C210,160 250,200 250,250 C250,270 243,288 232,302 L245,345 L200,332 C188,338 174,340 160,340 C110,340 70,300 70,250 C70,200 110,160 160,160 Z"
+        android:fillColor="#EBE4FF"
+        android:fillAlpha="0.9" />
+
+    <!-- Gelembung Kanan -->
+    <path
+        android:pathData="M330,180 C390,180 438,228 438,288 C438,348 390,396 330,396 C314,396 298,393 284,386 L230,402 L246,350 C231,333 222,311 222,288 C222,228 270,180 330,180 Z"
+        android:fillColor="#FFFFFF" />
+
+    <!-- Aksen Lingkaran Hati/Ikatan -->
+    <path
+        android:pathData="M330,256 A32,32 0 1,0 330,320 A32,32 0 1,0 330,256 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="298"
+                android:startY="256"
+                android:endX="362"
+                android:endY="320"
+                android:type="linear">
+                <item android:offset="0.0" android:color="#FFF43F5E" />
+                <item android:offset="1.0" android:color="#FFFB7185" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Aksen Lingkaran Kecil -->
+    <path
+        android:pathData="M200,227 A18,18 0 1,0 200,263 A18,18 0 1,0 200,227 Z"
+        android:fillColor="#7C3AED"
+        android:fillAlpha="0.75" />
+
+    <!-- Kilau Bintang Kuning -->
+    <path
+        android:pathData="M390,217 A8,8 0 1,0 390,233 A8,8 0 1,0 390,217 Z"
+        android:fillColor="#FDE047" />
+</vector>

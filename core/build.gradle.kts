@@ -1,8 +1,8 @@
 plugins {
     alias(libs.plugins.android.library)
+
     alias(libs.plugins.ksp)
     alias(libs.plugins.hilt)
-
 }
 
 android {
@@ -40,4 +40,9 @@ dependencies {
     implementation(libs.firebase.firestore)
     implementation(libs.firebase.database)
     implementation(libs.firebase.storage)
+
+    implementation(libs.kotlinx.coroutines.play.services)
+
+    implementation(libs.okhttp)
+    implementation(libs.kotlinx.coroutines.android)
 }

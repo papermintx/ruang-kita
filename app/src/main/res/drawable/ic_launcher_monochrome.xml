@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="512"
+    android:viewportHeight="512">
+
+    <group
+        android:pivotX="254"
+        android:pivotY="281"
+        android:scaleX="0.70"
+        android:scaleY="0.70"
+        android:translateX="2"
+        android:translateY="-25">
+
+        <!-- Gelembung Kiri -->
+        <path
+            android:fillAlpha="0.7"
+            android:fillColor="#FFFFFF"
+            android:pathData="M160,160 C210,160 250,200 250,250 C250,270 243,288 232,302 L245,345 L200,332 C188,338 174,340 160,340 C110,340 70,300 70,250 C70,200 110,160 160,160 Z" />
+
+        <!-- Gelembung Kanan -->
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M330,180 C390,180 438,228 438,288 C438,348 390,396 330,396 C314,396 298,393 284,386 L230,402 L246,350 C231,333 222,311 222,288 C222,228 270,180 330,180 Z" />
+    </group>
+</vector>
